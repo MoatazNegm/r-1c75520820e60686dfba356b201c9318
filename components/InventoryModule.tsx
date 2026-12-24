@@ -12,7 +12,7 @@ import { LanguageToggle } from './LanguageToggle';
 import { InventoryOpeningBalance } from './InventoryOpeningBalance';
 import {
   NO_SUPPLIER, lotKey, lotsForView, viewForSupplier, matchesSearch, orderItemLots, partLots, partShare, partReceived, partConsumed, partInView, lineBelongsTo, intakeView,
-  showOpeningFallback, isolate, SHOWN_LABELS, qtyForms, amountForms, matchesShown, round3,
+  showOpeningFallback, isolate, SHOWN_LABELS, qtyForms, amountForms, matchesShown, round3, stockRows,
 } from '../utils/lotView';
 import { noSupplierText, supplierLabel, namedLots, supplierWords, lotQtyWords, timerState, timerWords, componentHit, lineView, deliverView } from '../utils/stockSearch';
 
@@ -28,7 +28,7 @@ const isItemTrade = (inv: InventoryItem, orders: CustomerOrder[]): boolean => {
     if (getOrderPoType(order) === 'Trade') return true;
     const hasTrade = order.items.some(it =>
       it.productionType === 'TRADING' &&
-      (it.components?.some(c => c.inventoryItemId === inv.id || c.componentNumber === inv.sku || c.description === inv.description) ||
+      (objList(it.components).some(c => c.inventoryItemId === inv.id || c.componentNumber === inv.sku || c.description === inv.description) ||
        it.orderNumber === inv.sku || it.description === inv.description)
     );
     if (hasTrade) return true;
@@ -40,7 +40,7 @@ const isItemTrade = (inv: InventoryItem, orders: CustomerOrder[]): boolean => {
 const getProductUnitValue = (item: CustomerOrderItem): number => {
   if (item.pricePerUnit && item.pricePerUnit > 0) return item.pricePerUnit;
   if (item.realCost && item.realCost > 0) return item.realCost;
-  const compTotal = (item.components || []).reduce((s, c) => s + ((c.quantity || 0) * (c.unitCost || 0)), 0);
+  const compTotal = objList(item.components).reduce((s, c) => s + ((c.quantity || 0) * (c.unitCost || 0)), 0);
   const effQty = getItemEffectiveQty(item) || 1;
   if (compTotal > 0 && effQty > 0) return compTotal / effQty;
   return 0;
@@ -51,7 +51,7 @@ const getProductUnitValue = (item: CustomerOrderItem): number => {
     const matchedComponents: { order: CustomerOrder; item: CustomerOrderItem; comp: ManufacturingComponent }[] = [];
     allOrders.forEach(o => {
       (o.items || []).forEach(it => {
-        (it.components || []).forEach(c => {
+        objList(it.components).forEach(c => {
           const isMatch =
             (invItem && c.inventoryItemId === invItem.id) ||
             (plainText(c.componentNumber) && partNumber && partNumber !== 'N/A' && lowerText(c.componentNumber).trim() === partNumber.trim().toLowerCase()) ||
@@ -75,7 +75,7 @@ const getProductUnitValue = (item: CustomerOrderItem): number => {
       dataService.getOrders(),
       dataService.getSuppliers()
     ]);
-    setItems(invData);
+    setItems(stockRows(invData));
     setAllOrders(orderData);
     setSuppliers(suppData);
     setLoading(false);
@@ -88,7 +88,7 @@ const getProductUnitValue = (item: CustomerOrderItem): number => {
     allOrders.forEach(order => {
       if (order.status === OrderStatus.REJECTED) return;
       order.items.forEach(item => {
-        item.components?.forEach(comp => {
+        objList(item.components).forEach(comp => {
           if (comp.status === 'ORDERED' || comp.status === 'ORDERED_FOR_STOCK') {
             if (!supplierFilter || lotKey(comp) === supplierFilter) {
               list.push({ order, item, comp });

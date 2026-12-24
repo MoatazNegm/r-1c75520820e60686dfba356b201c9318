@@ -25,6 +25,19 @@ export function lotsForView(item: any, filter: string): any[] {
 
 const sumOf = (list: any[], field: string): number => round3(list.reduce((s, l) => s + num(l[field]), 0));
 
+// a record's stock figure as the server reads it: `quantity` is the old name of `quantityInStock`
+const stockFigure = (record: any): number => {
+  const v = record?.quantityInStock ?? record?.quantity;
+  return typeof v === 'number' || typeof v === 'string' ? round3(v) : 0;
+};
+
+/** The stock records, each with `quantityInStock` as a finite number; entries that are not records are left out. */
+export function stockRows(list: any[]): any[] {
+  return (Array.isArray(list) ? list : [])
+    .filter(r => r !== null && typeof r === 'object' && !Array.isArray(r))
+    .map(r => ({ ...r, quantityInStock: stockFigure(r) }));
+}
+
 export function viewForSupplier(items: any[], filter: string): any[] {
   if (!filter) return items;
   const out: any[] = [];
@@ -32,7 +45,11 @@ export function viewForSupplier(items: any[], filter: string): any[] {
     const lots = lotsForView(item, filter);
     const quantity = sumOf(lots, 'quantity');
     const reserved = sumOf(lots, 'reserved');
-    if (quantity > 0 || reserved > 0) out.push({ ...item, quantityInStock: quantity, quantityReserved: reserved });
+    if (quantity !== 0 || reserved > 0) out.push({ ...item, quantityInStock: quantity, quantityReserved: reserved });
+    // a shortage has no stored lot, so it is listed under "No supplier recorded" with the record's own figures
+    else if (filter === NO_SUPPLIER && stockFigure(item) < 0 && !lotsForView(item, '').length) {
+      out.push({ ...item, quantityInStock: stockFigure(item), quantityReserved: round3(item.quantityReserved) });
+    }
   });
   return out;
 }
